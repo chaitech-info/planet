@@ -643,7 +643,7 @@ function makeRocket(hue) {
   const core = new THREE.Mesh(rx(new THREE.ConeGeometry(.12, 1, 10)).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xfff3d0, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending }));
   core.position.set(0, 0, -L * .34 - .5);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa860, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .85 }));
-  glow.scale.setScalar(4.2); glow.position.set(0, 0, -L * .4);
+  glow.scale.setScalar(3.4); glow.position.set(0, 0, -L * .4);
   g.add(flame, core, glow);
   g.userData = { flame, core, glow };
   return g;
@@ -1361,6 +1361,119 @@ function updateUShips(dt) {
     s.emit -= dt;
     if (s.emit <= 0 && !REDUCE) { s.emit = .05; g.updateMatrixWorld(true); trailAdd(s.trail, g.localToWorld(usTmp.set(0, 0, -2.3)), .8); }
     s.trail.mat.uniforms.uPx.value = pxT;
+  }
+}
+
+/* ====== Qəhrəmanlar: komanda üzvü (admin) student universə girəndə orada super qəhrəman kimi uçur; hər birinin öz xarakteri var ======
+   Gövdə uçuş vəziyyətindədir (+Z irəli, +Y yuxarı): əllər irəli, plaş arxada dalğalanır, plaşın üstündə adın baş hərfi. */
+const HERO_LOOKS = {
+  askar: { skin: 0x4a2c1a, hair: 0x0c0c0e, style: 'short', suit: 0x1f5bff, cape: 0xd62839, trim: 0xffc233, letter: 'A' },    // qara dərili, qısa saç; mavi kostyum, qırmızı plaş
+  emil:  { skin: 0xf0c4a0, hair: 0x6b4527, style: 'swept', suit: 0x10b981, cape: 0xf5b301, trim: 0xffffff, letter: 'E' },    // açıq dəri, daranmış qəhvəyi saç; yaşıl kostyum, qızılı plaş
+  niyaz: { skin: 0xc58c5e, hair: 0x1a1210, style: 'beard', suit: 0x8b3dff, cape: 0xff7a1a, trim: 0x39e6ff, letter: 'N' }     // buğdayı dəri, saqqal; bənövşəyi kostyum, narıncı plaş
+};
+function heroLook(name) {                                        // adı siyahıda olmayan komanda üzvü üçün addan hesablanan fərqli görünüş
+  const k = String(name).toLowerCase().replace(/[^a-z]/g, '');
+  if (HERO_LOOKS[k]) return HERO_LOOKS[k];
+  const h = hash(name), pick = a => a[h % a.length], pick2 = a => a[(h >> 4) % a.length], pick3 = a => a[(h >> 8) % a.length];
+  return { skin: pick([0xf0c4a0, 0xd9a47c, 0xb97d56, 0x8a5a3c, 0x5a3622]), hair: pick2([0x0c0c0e, 0x3a2414, 0x7a5230, 0xc9a24a, 0x7a1f1f]), style: pick3(['short', 'swept', 'beard', 'long', 'bald']),
+    suit: pick3([0xe11d48, 0x0ea5e9, 0xf59e0b, 0x14b8a6, 0xd946ef]), cape: pick([0x1e3a8a, 0xfacc15, 0xffffff, 0x111827]), trim: 0xffffff, letter: (String(name).trim()[0] || '?').toUpperCase() };
+}
+const heroes = new Map();
+const heroMats = new Map();
+function heroMat(hex, em, dbl) {
+  const key = hex + ':' + (em || 0) + ':' + (dbl ? 1 : 0);
+  if (!heroMats.has(key)) heroMats.set(key, new THREE.ShaderMaterial({ vertexShader: FIG_VS, fragmentShader: FIG_FS, side: dbl ? THREE.DoubleSide : THREE.FrontSide,
+    uniforms: { uColor: { value: new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255) }, uLight: U.student.light, uEm: { value: em || 0 } } }));
+  return heroMats.get(key);
+}
+const hm = (geo, hex, em, x = 0, y = 0, z = 0, dbl = false) => { const m = new THREE.Mesh(geo, heroMat(hex, em, dbl)); m.position.set(x, y, z); return m; };
+function makeHero(name) {
+  const L = heroLook(name), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const own = [];                                                // yalnız bu qəhrəmana aid (atılanda təmizlənir) geometriya/material/tekstura
+  const torso = hm(cyl(.3, .22, .95, 18), L.suit, .05, 0, 0, 0); torso.rotation.x = Math.PI / 2; body.add(torso);
+  const belt = hm(cyl(.285, .285, .1, 18), L.trim, .25, 0, 0, -.28); belt.rotation.x = Math.PI / 2; body.add(belt);
+  const chest = hm(new THREE.CircleGeometry(.14, 20), L.trim, .3, 0, -.275, .12); chest.rotation.x = Math.PI / 2; body.add(chest);   // sinədə nişan (aşağıdan görünür)
+  const head = new THREE.Group(); head.position.set(0, .03, .68); body.add(head);
+  head.add(hm(new THREE.SphereGeometry(.27, 20, 16), L.skin, .02));
+  for (const sx of [-1, 1]) {
+    head.add(hm(new THREE.SphereGeometry(.052, 10, 8), 0xffffff, .5, sx * .1, .05, .235));
+    head.add(hm(new THREE.SphereGeometry(.028, 8, 6), 0x15151c, 0, sx * .1, .05, .275));
+  }
+  const hairM = (r, sx, sy, sz, x, y, z) => { const m = hm(new THREE.SphereGeometry(r, 18, 12), L.hair, 0, x, y, z); m.scale.set(sx, sy, sz); head.add(m); return m; };
+  if (L.style === 'short') hairM(.285, 1, .78, 1, 0, .08, -.045);
+  else if (L.style === 'swept') { hairM(.285, 1, .8, 1, 0, .09, -.05); const q = hm(new THREE.BoxGeometry(.3, .13, .18), L.hair, 0, 0, .29, .13); q.rotation.x = -.5; head.add(q); }
+  else if (L.style === 'beard') { hairM(.285, 1, .72, 1, 0, .09, -.05); const b = hairM(.2, 1.15, .75, .9, 0, -.16, .1); b.rotation.x = .25; }
+  else if (L.style === 'long') { hairM(.29, 1, .85, 1, 0, .07, -.06); const t = hm(cyl(.2, .1, .5, 12), L.hair, 0, 0, -.1, -.3); t.rotation.x = Math.PI / 2 - .2; head.add(t); }
+  for (const sx of [-1, 1]) {                                    // əllər irəli (Superman uçuşu)
+    const arm = hm(cyl(.095, .085, .62, 12), L.suit, .05, sx * .17, .02, .98); arm.rotation.x = Math.PI / 2; body.add(arm);
+    body.add(hm(new THREE.SphereGeometry(.105, 12, 10), L.skin, .02, sx * .17, .02, 1.33));
+    const leg = hm(cyl(.115, .09, .85, 12), L.suit, .04, sx * .13, -.02, -.82); leg.rotation.x = Math.PI / 2; leg.rotation.z = sx * .06; body.add(leg);
+    const boot = hm(cyl(.105, .12, .32, 12), L.cape, .05, sx * .15, -.02, -1.32); boot.rotation.x = Math.PI / 2; body.add(boot);
+  }
+  // plaş: arxaya doğru genişlənən və dalğalanan lövhə
+  const cg = new THREE.PlaneGeometry(.9, 1.9, 6, 12); cg.rotateX(-Math.PI / 2); cg.translate(0, 0, -.95 + .36);
+  const base = cg.attributes.position.array.slice(); own.push(cg);
+  const cape = hm(cg, L.cape, .06, 0, .27, 0, true); body.add(cape);
+  // plaşın üstündə adın baş hərfi
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+  cx.fillStyle = '#' + L.trim.toString(16).padStart(6, '0'); cx.beginPath(); cx.arc(64, 64, 58, 0, 6.2832); cx.fill();
+  cx.fillStyle = '#' + L.suit.toString(16).padStart(6, '0'); cx.font = 'bold 84px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(L.letter, 64, 70);
+  const tex = new THREE.CanvasTexture(cv), emblemM = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const emblem = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), emblemM); emblem.rotation.x = -Math.PI / 2; emblem.position.set(0, .29, -.36); body.add(emblem); own.push(emblem.geometry, emblemM, tex);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: L.suit, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.setScalar(3.4); body.add(glow); own.push(glow.material);
+  body.scale.setScalar(3.6);
+  const lbl = document.createElement('div'); lbl.className = 'rkt'; lbl.textContent = '🦸 ' + name; lblBox.append(lbl);
+  const trail = makeTrail(0, 1.5); scene.add(g, trail.pts);
+  const rg = rnd(hash('hero:' + name));
+  return { name, g, body, cape, capeBase: base, own, lbl, trail, a: rg() * 6.28, spd: .09 + rg() * .05, rk: .7 + rg() * .35, ez: .55 + rg() * .45, inc: (rg() - .5) * .5, ph: rg() * 6.28, dir: rg() < .5 ? 1 : -1,
+    pos: new THREE.Vector3(), prev: new THREE.Vector3(), vis: 0, ready: false, roll: 0, qT: new THREE.Quaternion() };
+}
+function disposeHero(h) {
+  scene.remove(h.g, h.trail.pts); h.lbl.remove();
+  h.g.traverse(o => { if (o.geometry && !h.own.includes(o.geometry)) o.geometry.dispose(); });
+  for (const o of h.own) if (o.dispose) o.dispose();
+  h.trail.g.dispose(); h.trail.mat.dispose();
+}
+api.setHeroes = list => {
+  if (!api.mounted) return;
+  const seen = new Set();
+  for (const o of list || []) { if (!o || !o.name) continue; seen.add(o.name); if (!heroes.has(o.name)) heroes.set(o.name, makeHero(String(o.name))); }
+  for (const [n, h] of heroes) if (!seen.has(n)) { disposeHero(h); heroes.delete(n); }
+};
+const hrZero = new THREE.Vector3(), hrP = new THREE.Vector3(), hrV = new THREE.Vector3(), hrM = new THREE.Matrix4(), hrUp = new THREE.Vector3(0, 1, 0), hrQ = new THREE.Quaternion();
+function updateHeroes(dt) {
+  if (!heroes.size) return;
+  const Ux = U.student, show = Ux.lvP > .02 || Ux.lvD > .02;
+  const rr0 = Math.max(46, Ux.maxR * .9 + 14), t = tScene;
+  for (const h of heroes.values()) {
+    h.g.visible = show; h.trail.pts.visible = show;
+    if (!show) { applyLabel(h.lbl, null); h.ready = false; continue; }
+    if (!REDUCE) h.a += dt * h.dir * h.spd;
+    const a = h.a, rr = rr0 * h.rk;
+    hrP.set(Math.cos(a) * rr, Math.sin(a * 2 + h.ph) * 7 + 9, Math.sin(a) * rr * h.ez).applyEuler(usE.set(h.inc, 0, h.inc * .6)).add(Ux.center);
+    if (!h.ready) { h.prev.copy(hrP); h.pos.copy(hrP); h.ready = true; }
+    h.prev.copy(h.pos); h.pos.copy(hrP); h.g.position.copy(h.pos);
+    hrV.copy(h.pos).sub(h.prev);
+    if (hrV.lengthSq() > 1e-8) {
+      hrM.lookAt(hrV, hrZero, hrUp); hrQ.setFromRotationMatrix(hrM);   // +Z uçuş istiqamətinə baxır
+      const turn = Math.max(-1, Math.min(1, h.dir * Math.sin(a * 2 + h.ph) * .8));
+      h.roll += (turn * .6 - h.roll) * Math.min(1, dt * 2);
+      h.qT.copy(hrQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), h.roll));
+      h.g.quaternion.slerp(h.qT, Math.min(1, dt * 4));
+    }
+    if (!REDUCE) {                                                // plaşın dalğası
+      const pa = h.cape.geometry.attributes.position, b = h.capeBase;
+      for (let i = 0; i < pa.count; i++) {
+        const bz = b[i * 3 + 2], d = Math.max(0, .36 - bz);
+        pa.setXYZ(i, b[i * 3] * (1 + d * .22), Math.sin(d * 3.4 - t * 9) * .07 * Math.min(1.6, d), bz);
+      }
+      pa.needsUpdate = true;
+      trailAdd(h.trail, hrP.set(0, 0, -4.4).applyQuaternion(h.g.quaternion).add(h.pos), 1.1);
+    }
+    tmp.copy(h.pos); tmp.y += 6; tmp.project(camera);
+    if (tmp.z > 1 || tmp.z < -1 || (focusName && !U.student.lvD)) applyLabel(h.lbl, null);
+    else applyLabel(h.lbl, { x: (tmp.x * .5 + .5) * W, y: (-tmp.y * .5 + .5) * H - 10 });
   }
 }
 
@@ -2285,6 +2398,7 @@ function frame(now) {
 
   updateShip(dt);
   updateUShips(dt);
+  updateHeroes(dt);
   updateFleet(dt); updateSmoke(dt); updateStorms(dt);
   sunSats.body.visible = U.main.lvD > .05;
   updateSats(sunSats, dt, !focusName && U.main.lvD > .3, 1);

@@ -11,13 +11,14 @@ $pdo = db();
 $now = time();
 
 // "Saytdadır": səhifə açıq və görünən olduqca hər sorğu ürək döyüntüsüdür
-$pr = $pdo->prepare('UPDATE presence SET last_seen = ? WHERE user = ?');
-$pr->execute([$now, $me['name']]);
+$uniNow = (($_GET['uni'] ?? '') === 'student') ? 'student' : '';      // komanda üzvü student universdə olanda qəhrəman kimi görünür
+$pr = $pdo->prepare('UPDATE presence SET last_seen = ?, uni = ? WHERE user = ?');
+$pr->execute([$now, $uniNow, $me['name']]);
 if ($pr->rowCount() === 0) {
     $chk = $pdo->prepare('SELECT 1 FROM presence WHERE user = ?');
     $chk->execute([$me['name']]);
     if (!$chk->fetchColumn()) {
-        $pdo->prepare('INSERT INTO presence (user, last_seen) VALUES (?, ?)')->execute([$me['name'], $now]);
+        $pdo->prepare('INSERT INTO presence (user, last_seen, uni) VALUES (?, ?, ?)')->execute([$me['name'], $now, $uniNow]);
     }
 }
 
@@ -34,6 +35,11 @@ function user_sound(string $n): ?string
 }
 
 $students = student_names($pdo);
+
+// Student universdəki komanda qəhrəmanları: komanda üzvü (student olmayan) son 25 saniyədə student universə baxıbsa
+$hq = $pdo->prepare("SELECT p.user AS name FROM presence p JOIN users u ON u.name = p.user WHERE u.role != 'student' AND p.uni = 'student' AND p.last_seen > ? ORDER BY p.user");
+$hq->execute([$now - 25]);
+$heroes = $hq->fetchAll();
 
 // Giriş səsi üçün: kimsə (adı açılmadan) neçə nəfər onlayndır; student komandanın adlarını görmür, yalnız sayı
 $onc = $pdo->prepare('SELECT COUNT(*) FROM presence WHERE last_seen > ? AND user <> ?');
@@ -55,12 +61,13 @@ if (is_student($me)) {
             $sounds[$n] = $s;
         }
     }
-    // Mesajlar: özünə yazılan, özünün yazdığı və studentin bütün studentlərə yazdığı ('*'); komandanın '*' mesajları studentə getmir
-    $mqs = $pdo->prepare("SELECT id, from_user, to_user, body, created_at FROM messages WHERE created_at > ? AND (to_user = ? OR from_user = ? OR (to_user = '*' AND from_user IN ($in))) ORDER BY id DESC LIMIT 40");
-    $mqs->execute(array_merge([$now - 86400, $me['name'], $me['name']], $students));
+    // Mesajlar: özünə yazılan, özünün yazdığı və hamıya yazılan ('*': komanda və studentlər) mesajlar
+    $mqs = $pdo->prepare("SELECT id, from_user, to_user, body, created_at FROM messages WHERE created_at > ? AND (to_user = ? OR from_user = ? OR to_user = '*') ORDER BY id DESC LIMIT 40");
+    $mqs->execute([$now - 86400, $me['name'], $me['name']]);
     json_out([
         'now' => $now,
         'online_n' => $onlineN,
+        'heroes' => $heroes,
         'me' => $me,
         'users' => $students,
         'students' => $students,
@@ -193,6 +200,7 @@ json_out([
     'meeting_posts' => $posts,
     'sounds' => (object)$sounds,
     'messages' => $msgs,
+    'heroes' => $heroes,
     'grants' => (function () use ($pdo, $me) {
         $g = $pdo->prepare("SELECT owner, grantee, mode FROM remote_grants WHERE owner = ? OR grantee = ? OR grantee = '*'");
         $g->execute([$me['name'], $me['name']]);

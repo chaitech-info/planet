@@ -1571,6 +1571,7 @@ function renderSpace() {
     K.setShip({ sub: op('plan') + ' plan · ' + op('scope') + ' scope' });
     K.setShips(shipItems(names));
     K.setBalloons(balloonItems(names));
+    K.setHeroes(data.heroes || []);
     K.setSunSats((data.mcp || []).filter(x => !x.project || !names.has(x.project)).map(x => ({ name: x.name, manual: true })));
     fireAgentRockets();
   } else {
@@ -1929,7 +1930,8 @@ function render() {
 async function load() {
   if (document.hidden) return;
   try {
-    const q = view === 'space' && curPlanet ? (curPlanet.startsWith('mcp:') ? '?mcp=' + encodeURIComponent(curPlanet.slice(4)) : xKind(curPlanet) ? '' : '?project=' + encodeURIComponent(curPlanet)) : '';
+    let q = view === 'space' && curPlanet ? (curPlanet.startsWith('mcp:') ? '?mcp=' + encodeURIComponent(curPlanet.slice(4)) : xKind(curPlanet) ? '' : '?project=' + encodeURIComponent(curPlanet)) : '';
+    if (view === 'space' && navUni === 'student' && !isStu()) q += (q ? '&' : '?') + 'uni=student';   // komanda üzvü student universdədir: studentlər qəhrəman kimi görür
     const r = await fetch('feed.php' + q, { cache: 'no-store' });
     if (r.status === 401) return location.reload();
     data = await r.json();
