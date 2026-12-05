@@ -633,7 +633,7 @@ body.v-space::before { display: none; }
 @keyframes bwiggle { 0%, 100% { margin-top: 0; } 50% { margin-top: -4px; } }
 .dock.noproj .dtabs, .dock.noproj #pane-send, .dock.noproj #pane-live { display: none; }
 /* Student yalnız öz universini görür: komanda bölmələri gizlidir (server də bağlayır) */
-body.student #tab-panel, body.student #tab-board, body.student #b-plan, body.student #b-msg, body.student #b-rep, body.student #b-code,
+body.student #tab-panel, body.student #tab-board, body.student #b-plan, body.student #b-rep, body.student #b-code,
 body.student a[href^="kit.php"], body.student #t-mcp, body.student #jv-btn, body.student #rd-btn { display: none; }
 .dinfo { display: grid; gap: 8px; margin: 10px 0 4px; }
 .dinfo:empty { display: none; }
@@ -1190,8 +1190,30 @@ html { -webkit-text-size-adjust: 100%; }
     <label class="fl" for="w-hue">Rəng çaları</label>
     <div class="crow"><input type="range" id="w-hue" min="0" max="359"><span class="swatch" id="w-sw"></span></div>
     <label class="fl">Ölçü</label>
-    <div class="filters" id="w-size"><button data-z="1">Kiçik</button><button data-z="2">Orta</button><button data-z="3">Böyük</button></div>
+    <div class="filters" id="w-size"><button data-z="1">Kiçik</button><button data-z="2">Orta</button><button data-z="3">Böyük</button><button data-z="4">Nəhəng</button><button data-z="5">Dev</button></div>
     <div class="crow"><label class="chk2"><input type="checkbox" id="w-ring"> Halqa</label></div>
+    <div id="w-ringopts" hidden>
+      <label class="fl">Halqanın eni</label>
+      <div class="filters wopt" data-k="ringW"><button data-v="0">Nazik</button><button data-v="1">Orta</button><button data-v="2">Enli</button></div>
+      <div class="crow"><label class="chk2"><input type="checkbox" id="w-rsame" checked> Halqa planetlə eyni rəngdə</label></div>
+      <div class="crow" id="w-rhrow" hidden><input type="range" id="w-rhue" min="0" max="359"><span class="swatch" id="w-rsw"></span></div>
+    </div>
+    <label class="fl">Canlılıq</label>
+    <div class="filters wopt" data-k="sat"><button data-v="0">Solğun</button><button data-v="1">Normal</button><button data-v="2">Çox canlı</button></div>
+    <label class="fl">Parlaqlıq</label>
+    <div class="filters wopt" data-k="light"><button data-v="0">Tünd</button><button data-v="1">Normal</button><button data-v="2">Açıq</button></div>
+    <label class="fl">Buludlar</label>
+    <div class="filters wopt" data-k="clouds"><button data-v="0">Yox</button><button data-v="1">Avtomatik</button><button data-v="2">Həmişə</button></div>
+    <label class="fl">Atmosfer parıltısı</label>
+    <div class="filters wopt" data-k="atmo"><button data-v="0">Yox</button><button data-v="1">Zəif</button><button data-v="2">Orta</button><button data-v="3">Güclü</button></div>
+    <div class="crow"><label class="chk2"><input type="checkbox" id="w-asame" checked> Atmosfer planetlə eyni rəngdə</label></div>
+    <div class="crow" id="w-ahrow" hidden><input type="range" id="w-ahue" min="0" max="359"><span class="swatch" id="w-asw"></span></div>
+    <label class="fl">Fırlanma sürəti</label>
+    <div class="filters wopt" data-k="spin"><button data-v="0">Dayanıb</button><button data-v="1">Yavaş</button><button data-v="2">Normal</button><button data-v="3">Sürətli</button></div>
+    <label class="fl">Oxun əyriliyi</label>
+    <div class="filters wopt" data-k="tilt"><button data-v="0">Düz</button><button data-v="1">Az</button><button data-v="2">Orta</button><button data-v="3">Çox</button></div>
+    <label class="fl">Planet nişanı (adın yanında)</label>
+    <div class="filters wopt" data-k="icon" id="w-icons"></div>
     <div class="cmderr" id="w-err" hidden></div>
     <div class="cmdbar"><span class="cmdwho" id="w-hint">Dəyişikliklər kainatda dərhal görünür</span><span style="display:flex;gap:8px"><button class="gbtn danger" id="w-del" hidden>Sil</button><button class="gbtn go" id="w-save">Yarat</button></span></div>
   </div>
@@ -2204,9 +2226,12 @@ function userPlanet(u) {
     if (!best || sc > best.sc) best = { sc, p: s.project };
   }
   if (!best) for (const r of data.projects || []) if (r.user === u && (!best || +r.last_at > best.sc)) best = { sc: +r.last_at, p: r.project };
+  if (!best && (data.students || []).includes(u)) { const w = (data.worlds || []).find(x => x.owner === u); if (w) return w.name; }   // student: öz planeti
   return best ? best.p : null;
 }
-function msgTargets(m) { return m.to_user === '*' ? (data.users || []).filter(u => u !== m.from_user) : [m.to_user]; }
+const isStuName = u => (data.students || []).includes(u);
+// '*' = komandanın hamıya yazdığı; studentin '*' mesajı yalnız studentlərə gedir
+function msgTargets(m) { return m.to_user === '*' ? (data.users || []).filter(u => u !== m.from_user && (!isStuName(m.from_user) || isStuName(u))) : [m.to_user]; }
 function syncHits() {
   if (!(K && glOn) || !data.messages) return;
   const items = [];
@@ -2269,8 +2294,9 @@ function msgHint() {
 }
 function openMsg(to) {
   const sel = $('msg-to'); sel.replaceChildren();
-  sel.append(Object.assign(document.createElement('option'), { value: '*', textContent: 'Hamıya' }));
+  sel.append(Object.assign(document.createElement('option'), { value: '*', textContent: isStu() ? 'Bütün studentlərə' : 'Hamıya' }));
   for (const u of data.users || []) if (u !== ME.name) sel.append(Object.assign(document.createElement('option'), { value: u, textContent: u }));
+  if (isStu() && to && to !== ME.name && !(data.users || []).includes(to)) sel.append(Object.assign(document.createElement('option'), { value: to, textContent: to }));   // student: yazmış komanda üzvünə cavab
   sel.value = [...sel.options].some(o => o.value === to) ? to : '*';
   $('msg-err').hidden = true; $('msg-send').disabled = false;
   showMsgTab('write'); msgHint(); openM('msg'); $('msg-body').focus();
@@ -2685,7 +2711,9 @@ function spaceList(all) {
     if (!w.name) continue;
     let p = idx.has(w.name) ? out[idx.get(w.name)] : null;
     if (!p) { p = byName.has(w.name) ? { ...byName.get(w.name) } : blankP(w.name); idx.set(w.name, out.length); out.push(p); }
-    p.kind = 'custom'; p.world = w; p.look = { surface: +w.surface, hue: +w.hue, ring: +w.ring ? 1 : 0, size: +w.size || 2 };
+    p.kind = 'custom'; p.world = w; const ws = wStyle(w.style);
+    p.look = { surface: +w.surface, hue: +w.hue, ring: +w.ring ? 1 : 0, size: +w.size || 2, style: ws };
+    if (ws.icon) p.label = ws.icon + ' ' + w.name;
   }
   for (const sp of SPECIALS) {
     if (idx.has(sp.name)) continue;
@@ -3496,17 +3524,38 @@ function openWorld(w) {
   $('w-name').value = v.name; $('w-descr').value = v.descr || ''; $('w-hue').value = v.hue; $('w-ring').checked = !!+v.ring;
   for (const b of $('w-surf').children) b.classList.toggle('on', +b.dataset.s === +v.surface);
   for (const b of $('w-size').children) b.classList.toggle('on', +b.dataset.z === +v.size);
+  const st = wStyle(v.style);
+  for (const box of document.querySelectorAll('#wm .wopt')) for (const b of box.children) b.classList.toggle('on', String(b.dataset.v) === String(st[box.dataset.k]));
+  $('w-rsame').checked = st.ringHue < 0; $('w-rhue').value = st.ringHue < 0 ? v.hue : st.ringHue;
+  $('w-asame').checked = st.atmoHue < 0; $('w-ahue').value = st.atmoHue < 0 ? v.hue : st.atmoHue;
   setText($('w-title'), w ? '🪐 ' + w.name : '🪐 Yeni planet'); setText($('w-save'), w ? 'Saxla' : 'Yarat');
   $('w-del').hidden = !w || isStu(); $('w-err').hidden = true;   // student öz planetini silə bilməz, yalnız dəyişir
   openM('wm'); worldPreview(); $('w-name').focus();
 }
+const W_ICONS = ['', '🚀', '⭐', '🔥', '💎', '🌈', '⚡', '🎮', '🎨', '🎵', '🤖', '🦄', '🌱', '🧠', '🐍', '☕'];
+const W_STYLE_DEF = { clouds: 1, atmo: 2, atmoHue: -1, ringHue: -1, ringW: 1, spin: 2, tilt: 1, sat: 1, light: 1, icon: '' };
+/** Saxlanmış style JSON-u (və ya boş) → tam obyekt; bilinməyən/köhnə planetlərdə default-lar */
+function wStyle(s) {
+  let o = s; if (typeof o === 'string') { try { o = JSON.parse(o || '{}'); } catch { o = {}; } }
+  return { ...W_STYLE_DEF, ...(o && typeof o === 'object' ? o : {}) };
+}
 function worldForm() {
   const pick = (box, k) => { const b = [...box.children].find(x => x.classList.contains('on')); return b ? +b.dataset[k] : 0; };
-  return { name: $('w-name').value.trim(), descr: $('w-descr').value, surface: pick($('w-surf'), 's'), hue: +$('w-hue').value, ring: $('w-ring').checked ? 1 : 0, size: pick($('w-size'), 'z') || 2 };
+  const style = {};
+  for (const box of document.querySelectorAll('#wm .wopt')) {
+    const b = [...box.children].find(x => x.classList.contains('on'));
+    style[box.dataset.k] = b ? (box.dataset.k === 'icon' ? b.dataset.v : +b.dataset.v) : W_STYLE_DEF[box.dataset.k];
+  }
+  style.ringHue = $('w-rsame').checked ? -1 : +$('w-rhue').value;
+  style.atmoHue = $('w-asame').checked ? -1 : +$('w-ahue').value;
+  return { name: $('w-name').value.trim(), descr: $('w-descr').value, surface: pick($('w-surf'), 's'), hue: +$('w-hue').value, ring: $('w-ring').checked ? 1 : 0, size: pick($('w-size'), 'z') || 2, style };
 }
 function worldPreview() {
   const f = worldForm();
   $('w-sw').style.background = `hsl(${f.hue} 50% 56%)`;
+  $('w-rsw').style.background = `hsl(${f.style.ringHue < 0 ? f.hue : f.style.ringHue} 50% 56%)`;
+  $('w-asw').style.background = `hsl(${f.style.atmoHue < 0 ? f.hue : f.style.atmoHue} 70% 56%)`;
+  $('w-ringopts').hidden = !f.ring; $('w-rhrow').hidden = $('w-rsame').checked; $('w-ahrow').hidden = $('w-asame').checked;
   wDraft = { ...f, id: wEdit ? wEdit.id : 0, name: f.name || (wEdit ? wEdit.name : 'Yeni planet') };
   render();
 }
@@ -3814,7 +3863,9 @@ function initWorld() {
   // planet
   $('t-world').onclick = () => openWorld(isStu() ? (data && data.worlds || []).find(w => ME && w.owner === ME.name) || null : null);
   for (const box of ['w-surf', 'w-size']) for (const b of $(box).children) b.onclick = () => { for (const x of $(box).children) x.classList.toggle('on', x === b); worldPreview(); };
-  for (const id of ['w-name', 'w-hue', 'w-ring']) $(id).addEventListener('input', worldPreview);
+  for (const id of ['w-name', 'w-hue', 'w-ring', 'w-rsame', 'w-rhue', 'w-asame', 'w-ahue']) $(id).addEventListener('input', worldPreview);
+  for (const ic of W_ICONS) { const b = el('button', null, ic || '—'); b.dataset.v = ic; $('w-icons').append(b); }
+  for (const box of document.querySelectorAll('#wm .wopt')) for (const b of box.children) b.onclick = () => { for (const x of box.children) x.classList.toggle('on', x === b); worldPreview(); };
   $('w-save').onclick = async () => {
     const f = worldForm(), e = $('w-err'); e.hidden = true; $('w-save').disabled = true;
     const { status, d } = await WLD('planet_save', { ...f, id: wEdit ? wEdit.id : 0 });

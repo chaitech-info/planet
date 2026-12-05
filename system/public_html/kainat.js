@@ -337,14 +337,15 @@ const uniAt = v => { let best = U.main, bd = 1e18; for (const u of Object.values
 const dmgU = () => ({ uBurn: { value: 0 }, uHurt: { value: 0 }, uDmgA: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uDmgB: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } });
 
 /** Planetin görünüşü: adından (hash) və ya istifadəçinin seçimindən (item.look) / xüsusi növündən (item.kind) */
-const lookSig = item => (item.uni || 'main') + '|' + item.kind + '|' + (item.look ? [item.look.surface, item.look.hue, item.look.ring].join(',') : '') + '|' + (item.hue ?? '');
+const lookSig = item => (item.uni || 'main') + '|' + item.kind + '|' + (item.look ? [item.look.surface, item.look.hue, item.look.ring, JSON.stringify(item.look.style || null)].join(',') : '') + '|' + (item.hue ?? '');
 function createPlanet(item, i) {
-  const h = hash(item.name), rg = rnd(h), seed = rg(), look = item.look;
+  const h = hash(item.name), rg = rnd(h), seed = rg(), look = item.look, ws = (look && look.style) || null;   // ws: istifadəçinin əlavə seçimləri (sat, light, clouds, atmo, ring, spin, tilt)
   const type = KIND_TYPE[item.kind] ?? (look ? look.surface : [0, 1, 5, 4, 2, 0, 1, 5][h % 8]);
-  const tintC = new THREE.Color().setHSL(((look ? look.hue : item.hue ?? h % 360)) / 360, item.hue != null ? .75 : .5, .56);
+  const tintC = new THREE.Color().setHSL(((look ? look.hue : item.hue ?? h % 360)) / 360, item.hue != null ? .75 : ws ? [.22, .5, .82][ws.sat ?? 1] : .5, ws ? [.42, .56, .68][ws.light ?? 1] : .56);
   const baseAtm = [new THREE.Vector3(.3, .6, 1), tintC.clone().lerp(new THREE.Color(1, 1, 1), .4), new THREE.Vector3(1, .45, .15), null, new THREE.Vector3(.6, .85, 1), new THREE.Vector3(.95, .62, .35),
     new THREE.Vector3(.3, .85, 1), new THREE.Vector3(1, .55, .9), new THREE.Vector3(.85, .9, 1)];
-  const atm = type === 1 ? new THREE.Vector3(tintC.r, tintC.g, tintC.b).multiplyScalar(1.3) : baseAtm[type] && baseAtm[type].clone ? baseAtm[type].clone() : new THREE.Vector3(.5, .7, 1);
+  let atm = type === 1 ? new THREE.Vector3(tintC.r, tintC.g, tintC.b).multiplyScalar(1.3) : baseAtm[type] && baseAtm[type].clone ? baseAtm[type].clone() : new THREE.Vector3(.5, .7, 1);
+  if (ws && ws.atmoHue >= 0) { const ac = new THREE.Color().setHSL(ws.atmoHue / 360, .75, .6); atm = new THREE.Vector3(ac.r, ac.g, ac.b); }
 
   const UU = U[item.uni] || U.main, L = UU.light;
   const pivot = new THREE.Group(); pivot.rotation.set((rg() - .5) * .5, 0, (rg() - .5) * .5); UU.root.add(pivot);
@@ -354,14 +355,14 @@ function createPlanet(item, i) {
   pivot.add(orbitLine);
   const holder = new THREE.Group(); pivot.add(holder);
   const body = new THREE.Group(); holder.add(body);
-  const tilt = new THREE.Group(); tilt.rotation.z = (rg() - .5) * .8; body.add(tilt);
+  const tilt = new THREE.Group(); tilt.rotation.z = (rg() - .5) * .8 * (ws ? [0, 1, 1.8, 2.8][ws.tilt ?? 1] : 1); body.add(tilt);
 
   const uni = pu({ uSeed: { value: seed }, uType: { value: type }, uDim: { value: 1 }, uLights: { value: 1 }, uHot: { value: 0 }, uTint: { value: new THREE.Vector3(tintC.r, tintC.g, tintC.b) }, uAtm: { value: atm }, ...dmgU() }, L);
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.ShaderMaterial({ vertexShader: PLANET_VS, fragmentShader: PLANET_FS, uniforms: uni }));
   tilt.add(mesh);
 
   let clouds = null;
-  if (type === 0 || type === 5) {
+  if (ws && ws.clouds !== 1 ? ws.clouds === 2 : (type === 0 || type === 5)) {
     clouds = new THREE.Mesh(new THREE.SphereGeometry(1.018, 64, 48), new THREE.ShaderMaterial({
       vertexShader: PLANET_VS, fragmentShader: CLOUD_FS, transparent: true, depthWrite: false,
       uniforms: pu({ uSeed: { value: seed } }, L) }));
@@ -374,8 +375,8 @@ function createPlanet(item, i) {
 
   let ring = null;
   if (look ? look.ring : item.kind === 'meeting' || (type === 1 ? (h % 4 !== 0) : (h % 7 === 0))) {
-    const rin = 1.4 + rg() * .12, rout = rin + .42 + rg() * .32;
-    const ru = pu({ uIn: { value: rin }, uOut: { value: rout }, uSeed: { value: seed }, uR: { value: 1 }, uTint: { value: new THREE.Vector3(tintC.r * .9 + .15, tintC.g * .85 + .12, tintC.b * .8 + .1) }, uPC: { value: new THREE.Vector3() } }, L);
+    const rin = 1.4 + rg() * .12, rout = rin + (.42 + rg() * .32) * (ws ? [.55, 1, 1.7][ws.ringW ?? 1] : 1);
+    const ru = pu({ uIn: { value: rin }, uOut: { value: rout }, uSeed: { value: seed }, uR: { value: 1 }, uTint: { value: (() => { const rc = ws && ws.ringHue >= 0 ? new THREE.Color().setHSL(ws.ringHue / 360, .5, .56) : tintC; return new THREE.Vector3(rc.r * .9 + .15, rc.g * .85 + .12, rc.b * .8 + .1); })() }, uPC: { value: new THREE.Vector3() } }, L);
     ring = new THREE.Mesh(new THREE.RingGeometry(rin, rout, 160, 1), new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, uniforms: ru, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2 + .12;
     tilt.add(ring);
@@ -397,7 +398,7 @@ function createPlanet(item, i) {
   lblBox.append(btn);
 
   const p = { name: item.name, U: UU, kind: item.kind || 'project', sig: lookSig(item), sats: new Map(), burn: 0, burnT: 0, smoke: null, nextQuake: 2, type, seed, pivot, orbitLine, holder, body, tilt, mesh, clouds, shell, ring, beacon, glow, hit, uni, atmU, btn, b, sp,
-    a: i * 2.39996 + rg() * .5, r: 20, rT: 20, R: 1.6, RT: 1.6, spin: .05 + rg() * .09, col: new THREE.Color('#6f6f7c'), st: 'offline', hot: 0, hl: false, moons: new Map(), dim: 1, lights: 0, atm, bursts: [], nextBurst: rand(.2, 1.2), lastBurst: 0,
+    a: i * 2.39996 + rg() * .5, r: 20, rT: 20, R: 1.6, RT: 1.6, spin: (.05 + rg() * .09) * (ws ? [0, .45, 1, 2.2][ws.spin ?? 2] : 1), atmK: ws ? [0, .45, 1, 1.6][ws.atmo ?? 2] : 1, col: new THREE.Color('#6f6f7c'), st: 'offline', hot: 0, hl: false, moons: new Map(), dim: 1, lights: 0, atm, bursts: [], nextBurst: rand(.2, 1.2), lastBurst: 0,
     scars: [], impacts: [], kick: new THREE.Vector3(), kickV: new THREE.Vector3(), hurt: 0, hitUntil: 0 };
   hit.userData.planet = p; mesh.userData.planet = p;
   return p;
@@ -2242,7 +2243,7 @@ function frame(now) {
     p.hot += (((hovered === p || p.hl) ? 1 : 0) - p.hot) * Math.min(1, dt * 8); p.uni.uHot.value = p.hot;
     const pulse = p.st === 'waiting' ? .78 + .22 * Math.sin(tScene * 5) : p.st === 'working' || p.st === 'meet' ? .8 + .2 * Math.sin(tScene * 2.6) : 1;
     p.atmU.uCol.value.copy(p.col); p.atmU.uCol.value.lerp(new THREE.Color(p.atm.x, p.atm.y, p.atm.z), off ? .2 : .25);
-    p.atmU.uAmt.value = (live ? 1.15 : off ? .25 : .65) * pulse;
+    p.atmU.uAmt.value = (live ? 1.15 : off ? .25 : .65) * pulse * p.atmK;
     updateScars(p, dt);
     if (p.hurt > .01) { p.atmU.uCol.value.lerp(new THREE.Color(1, .28, .08), Math.min(1, p.hurt * .7)); p.atmU.uAmt.value += p.hurt * (.5 + .25 * Math.sin(tScene * 12)); }
     updateBurn(p, dt);

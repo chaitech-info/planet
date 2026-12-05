@@ -172,10 +172,12 @@ button:disabled { cursor: default; opacity: .5; }
 .comp:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .comp.drop { border-color: var(--accent); border-style: dashed; }
 .comp textarea { width: 100%; border: 0; outline: none; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 1.5; max-height: 40vh; min-height: 26px; padding: 2px 0; }
-.crow { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.crow select { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12.5px; max-width: 46%; }
-.crow #perm { max-width: 34%; }
-.crow .hint { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crow { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.crow select { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 9px; padding: 5px 8px; font: inherit; font-size: 12.5px; flex: 0 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer; transition: border-color .15s, background .15s; }
+.crow select:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.crow select:focus-visible, .crow .lb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.crow .sp { flex: 1 1 8px; }
+.crow .hint { flex: 0 1 auto; min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crow .hint.lim { color: var(--work); }
 .send { width: 34px; height: 34px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-size: 17px; display: grid; place-items: center; flex: none; }
 .send:disabled { background: var(--off); opacity: .55; }
@@ -197,9 +199,14 @@ button:disabled { cursor: default; opacity: .5; }
   .top { padding: 8px 10px; } .top .menu { display: block; font-size: 18px; }
   .tpills .pill:not(.main) { display: none; }
   .col { padding: 0 12px; }
+  .crow .hint { display: none; }
+  .crow select { padding: 7px 9px; font-size: 13px; }
+  .crow .send { margin-left: auto; }
+  .comp { padding: 10px 10px 8px 12px; border-radius: 16px; }
   .u { max-width: 94%; }
   .comp textarea, .search input, .crow select { font-size: 16px; }
 }
+@media (pointer: coarse) { .crow select, .crow .lb { min-height: 38px; } .send { width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -241,6 +248,14 @@ button:disabled { cursor: default; opacity: .5; }
                 <option value="plan">⏸ Plan</option>
                 <option value="auto">🤖 Auto</option>
                 <option value="manual">✋ Manual</option>
+              </select>
+              <select id="mdl" aria-label="Model">
+                <option value="">✦ Default</option>
+                <option value="claude-fable-5-1">Fable 5.1</option>
+                <option value="claude-fable-5-2">Fable 5.2</option>
+                <option value="opus">Opus</option>
+                <option value="sonnet">Sonnet</option>
+                <option value="haiku">Haiku</option>
               </select>
               <button class="lb" id="att" type="button" title="Şəkil və ya fayl əlavə et (ən çox <?= CMD_IMG_MAX ?>, hər biri <?= intdiv(CMD_IMG_BYTES, 1048576) ?> MB). Yapışdırmaq və ya sürüşdürmək də olar">📎</button>
               <input type="file" id="file" multiple hidden>
@@ -359,6 +374,7 @@ function mdLite(src) {
   return root;
 }
 // Claude Code rejimləri (claude -p --permission-mode). Fon rejimində sual verən yoxdur: icazə istəyən addım rədd olunur
+const MODELS = { 'claude-fable-5-1': 'Fable 5.1', 'claude-fable-5-2': 'Fable 5.2', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 const PERMS = { acceptEdits: '✎ Accept edits', plan: '⏸ Plan', auto: '🤖 Auto', manual: '✋ Manual' };
 const PERM_NOTE = {
   acceptEdits: 'faylları redaktə edir, terminal əmrləri məhduddur',
@@ -621,6 +637,7 @@ function message(m, latest, hidePrj) {
   if (isMine() && m.creator !== S.me) um.append(el('b', null, m.creator), el('span', null, '·'));
   if (!hidePrj) um.append(el('span', null, '🪐 ' + m.project), el('span', null, '·'));
   if (m.perm && m.perm !== 'acceptEdits') um.append(el('span', null, PERMS[m.perm] || m.perm), el('span', null, '·'));
+  if (m.model && MODELS[m.model]) um.append(el('span', null, '✦ ' + MODELS[m.model]), el('span', null, '·'));
   const tm = el('span', null, hm(m.created_at)); tm.title = new Date(m.created_at * 1000).toLocaleString('az'); um.append(tm);
   u.append(um); w.append(u);
 
@@ -782,6 +799,7 @@ function renderComposer() {
     }
     ta.placeholder = cc ? 'Cavab yaz…' : c.name + '-in kompüterində Claude Code nə etsin?';
     if (ta._t !== S.target) { ta._t = S.target; ta.value = ls.get('cc:draft:' + S.target); grow(); }   // hər kompüterin öz yarımçıq yazısı
+    $('mdl').value = MODELS[ls.get('cc:mdl:' + S.target)] ? ls.get('cc:mdl:' + S.target) : '';
     $('perm').value = PERMS[ls.get('cc:perm:' + S.target)] ? ls.get('cc:perm:' + S.target) : 'acceptEdits';
   }
   if (!prjs.length && !lockPrj) { note.className = 'cnote warn'; note.textContent = c.name + ' hələ heç bir proyekt qurmayıb: onun kompüterində hook ilə Claude Code işlənməlidir.'; }
@@ -834,19 +852,19 @@ async function send() {
   if (!prj) { cerr('Əvvəl proyekt seç'); return; }
   if (!text.trim()) { ta.focus(); return; }
   cerr('');
-  const t = S.target, isNew = !S.sel || S.sel.k === 'new', chat = S.sel && S.sel.k === 'chat' ? S.sel.id : 0, imgs = S.imgs.slice(), perm = $('perm').value;
-  S.tmp = { id: 9e15, chat: chat || undefined, prompt: text, project: prj, status: 'sending', created_at: now(), creator: S.me, images: [], perm };   // dərhal balon kimi görünsün
+  const t = S.target, isNew = !S.sel || S.sel.k === 'new', chat = S.sel && S.sel.k === 'chat' ? S.sel.id : 0, imgs = S.imgs.slice(), perm = $('perm').value, model = $('mdl').value;
+  S.tmp = { id: 9e15, chat: chat || undefined, prompt: text, project: prj, status: 'sending', created_at: now(), creator: S.me, images: [], perm, model };   // dərhal balon kimi görünsün
   ta.value = ''; grow(); S.imgs = []; drawImgs(); ls.set('cc:draft:' + t, ''); S.scrollEnd = true;
   redraw(); updSend();
   let res;
   try {
     if (imgs.length) {                                            // fayllı: FormData
-      const fd = new FormData(); fd.append('action', 'send'); fd.append('target', t); fd.append('project', prj); fd.append('prompt', text); fd.append('fresh', isNew ? '1' : ''); fd.append('chat', chat); fd.append('perm', perm);
+      const fd = new FormData(); fd.append('action', 'send'); fd.append('target', t); fd.append('project', prj); fd.append('prompt', text); fd.append('fresh', isNew ? '1' : ''); fd.append('chat', chat); fd.append('perm', perm); fd.append('model', model);
       for (const im of imgs) fd.append('images[]', im.file, im.file.name);
       const r = await fetch('remote.php', { method: 'POST', headers: { 'X-Requested-With': 'fetch' }, body: fd });
       if (r.status === 401) location.href = './';
       res = { status: r.status, d: await r.json().catch(() => ({})) };
-    } else res = await RMT('send', { target: t, project: prj, prompt: text, fresh: isNew, chat, perm });
+    } else res = await RMT('send', { target: t, project: prj, prompt: text, fresh: isNew, chat, perm, model });
   } catch (e) { res = { status: 0, d: {} }; }
   const { status, d } = res;
   if (status === 200) {
@@ -881,6 +899,7 @@ $('send').onclick = send;
 $('att').onclick = () => $('file').click();
 $('file').onchange = () => { addImgs([...$('file').files]); $('file').value = ''; };
 $('perm').onchange = () => { ls.set('cc:perm:' + S.target, $('perm').value); renderComposer(); };
+$('mdl').onchange = () => ls.set('cc:mdl:' + S.target, $('mdl').value);
 $('prj').onchange = () => { ls.set('cc:prj:' + S.target, $('prj').value); updSend(); if (S.sel && S.sel.k === 'new') redraw(); };
 ta.addEventListener('input', () => { grow(); updSend(); ls.set('cc:draft:' + S.target, ta.value); });
 ta.addEventListener('keydown', e => {

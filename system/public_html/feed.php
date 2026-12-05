@@ -55,18 +55,21 @@ if (is_student($me)) {
             $sounds[$n] = $s;
         }
     }
+    // Mesajlar: özünə yazılan, özünün yazdığı və studentin bütün studentlərə yazdığı ('*'); komandanın '*' mesajları studentə getmir
+    $mqs = $pdo->prepare("SELECT id, from_user, to_user, body, created_at FROM messages WHERE created_at > ? AND (to_user = ? OR from_user = ? OR (to_user = '*' AND from_user IN ($in))) ORDER BY id DESC LIMIT 40");
+    $mqs->execute(array_merge([$now - 86400, $me['name'], $me['name']], $students));
     json_out([
         'now' => $now,
         'online_n' => $onlineN,
         'me' => $me,
         'users' => $students,
         'students' => $students,
-        'worlds' => $q("SELECT id, name, owner, surface, hue, ring, size, descr, created_at, updated_at FROM worlds WHERE owner IN ($in) ORDER BY id ASC"),
+        'worlds' => $q("SELECT id, name, owner, surface, hue, ring, size, style, descr, created_at, updated_at FROM worlds WHERE owner IN ($in) ORDER BY id ASC"),
         'ships' => $q("SELECT user, name, model, color, accent, deadline, mission, updated_at FROM ships WHERE user IN ($in)"),
         'presence' => $q("SELECT user, last_seen FROM presence WHERE user IN ($in)"),
         'sounds' => (object)$sounds,
         'mcp' => [], 'mcp_use' => [], 'activity' => [], 'prompts' => [], 'meetings' => [], 'tests' => [], 'meeting_posts' => [],
-        'messages' => [], 'plans' => [], 'alerts' => [], 'tasks' => [], 'commands' => [], 'agents' => [],
+        'messages' => $mqs->fetchAll(), 'plans' => [], 'alerts' => [], 'tasks' => [], 'commands' => [], 'agents' => [],
         'sessions' => [], 'projects' => [], 'events' => [],
     ]);
 }
@@ -179,7 +182,7 @@ if ($meetings) {
 json_out([
     'now' => $now,
     'roadmap' => $pdo->query('SELECT id, parent_id, title, owners, done, sort, done_by, done_at FROM roadmap ORDER BY parent_id ASC, sort ASC, id ASC LIMIT 300')->fetchAll(),   // qalan işlər (yapışqan siyahı)
-    'worlds' => $pdo->query('SELECT id, name, owner, surface, hue, ring, size, descr, created_at, updated_at FROM worlds ORDER BY id ASC')->fetchAll(),
+    'worlds' => $pdo->query('SELECT id, name, owner, surface, hue, ring, size, style, descr, created_at, updated_at FROM worlds ORDER BY id ASC')->fetchAll(),
     'ships' => $pdo->query('SELECT user, name, model, color, accent, deadline, mission, updated_at FROM ships')->fetchAll(),
     'mcp' => $pdo->query('SELECT id, name, project, descr, owner, created_at FROM mcp_sats ORDER BY id ASC LIMIT 200')->fetchAll(),
     'mcp_use' => array_values($mcpUse),

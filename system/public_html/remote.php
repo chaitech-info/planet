@@ -115,10 +115,11 @@ if ($act === 'send') {
         }
     }
     $perm = in_array($in['perm'] ?? '', ['plan', 'auto', 'manual', 'acceptEdits'], true) ? $in['perm'] : 'acceptEdits';
+    $model = in_array($in['model'] ?? '', ['opus', 'sonnet', 'haiku', 'claude-fable-5-1', 'claude-fable-5-2'], true) ? $in['model'] : '';   // '' = agentin default-u
     $images = cmdfile_save($_FILES['images'] ?? null);
     $full = $self ? $prompt : '[' . $name . ' uzaqdan göndərdi (Desktop Universe)]' . "\n" . $prompt;
-    $pdo->prepare('INSERT INTO commands (user, project, prompt, status, result, created_at, started_at, finished_at, creator, fresh, images, chat, perm) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$target, $project, $full, $status, '', $now, 0, 0, $name, $fresh, $images ? json_encode($images) : '', $chat, $perm]);
+    $pdo->prepare('INSERT INTO commands (user, project, prompt, status, result, created_at, started_at, finished_at, creator, fresh, images, chat, perm, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$target, $project, $full, $status, '', $now, 0, 0, $name, $fresh, $images ? json_encode($images) : '', $chat, $perm, $model]);
     $id = (int)$pdo->lastInsertId();
     if ($status === 'queued') {
         emit_event($pdo, 'command.queued', $target, $project, $id, ['id' => $id, 'project' => $project, 'prompt' => mb_substr($full, 0, 300), 'kind' => 'prompt']);
@@ -182,7 +183,7 @@ if ($act === 'chats') {                                           // söhbət si
 if ($act === 'chat') {                                            // bir söhbətin bütün komandaları (köhnədən yeniyə)
     [$where, $args] = chat_scope($pdo, (string)($in['target'] ?? ''), $name);
     $chat = (int)($in['chat'] ?? 0);
-    $q = $pdo->prepare("SELECT id, user, project, prompt, status, result, created_at, started_at, finished_at, creator, images, kind, chat, perm FROM commands WHERE $where AND chat = ? ORDER BY id ASC LIMIT 200");
+    $q = $pdo->prepare("SELECT id, user, project, prompt, status, result, created_at, started_at, finished_at, creator, images, kind, chat, perm, model FROM commands WHERE $where AND chat = ? ORDER BY id ASC LIMIT 200");
     $q->execute([...$args, $chat]);
     $msgs = $q->fetchAll();
     foreach ($msgs as &$c) {

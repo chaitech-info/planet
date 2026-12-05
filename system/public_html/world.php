@@ -52,6 +52,27 @@ function color_in(array $in, string $k, string $def): string
     $v = (string)($in[$k] ?? $def);
     return preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? strtolower($v) : $def;
 }
+/** Planetin əlavə görünüş seçimləri: yalnız ağ siyahıdakı açarlar və dəyər aralıqları saxlanır */
+function world_style(array $in): string
+{
+    $s = is_array($in['style'] ?? null) ? $in['style'] : [];
+    $i = fn(string $k, int $min, int $max, int $def) => max($min, min($max, (int)($s[$k] ?? $def)));
+    $icons = ['', '🚀', '⭐', '🔥', '💎', '🌈', '⚡', '🎮', '🎨', '🎵', '🤖', '🦄', '🌱', '🧠', '🐍', '☕'];
+    $icon = (string)($s['icon'] ?? '');
+    $out = [
+        'clouds' => $i('clouds', 0, 2, 1),       // 0 yox, 1 avtomatik (səthə görə), 2 həmişə
+        'atmo' => $i('atmo', 0, 3, 2),           // atmosfer parıltısı: 0 yox ... 3 güclü
+        'atmoHue' => $i('atmoHue', -1, 359, -1), // -1 = planetin rəngi
+        'ringHue' => $i('ringHue', -1, 359, -1), // -1 = planetin rəngi
+        'ringW' => $i('ringW', 0, 2, 1),         // halqa eni: nazik / orta / enli
+        'spin' => $i('spin', 0, 3, 2),           // fırlanma: dayanıb / yavaş / normal / sürətli
+        'tilt' => $i('tilt', 0, 3, 1),           // oxun əyriliyi
+        'sat' => $i('sat', 0, 2, 1),             // solğun / normal / çox canlı
+        'light' => $i('light', 0, 2, 1),         // tünd / normal / açıq
+        'icon' => in_array($icon, $icons, true) ? $icon : '',
+    ];
+    return json_encode($out, JSON_UNESCAPED_UNICODE);
+}
 function row(PDO $pdo, string $table, $id): array
 {
     $st = $pdo->prepare("SELECT * FROM $table WHERE id = ?");
@@ -87,7 +108,8 @@ if ($act === 'planet_save') {
     $surface = max(0, min(5, (int)($in['surface'] ?? 0)));
     $hue = max(0, min(359, (int)($in['hue'] ?? 200)));
     $ring = !empty($in['ring']) ? 1 : 0;
-    $size = max(1, min(3, (int)($in['size'] ?? 2)));
+    $size = max(1, min(5, (int)($in['size'] ?? 2)));
+    $style = world_style($in);
     foreach (SPECIAL_PLANETS as $sp) {
         if (mb_strtolower($sp) === mb_strtolower($name)) {
             json_out(['error' => 'Bu ad xüsusi planetə aiddir'], 400);
@@ -101,8 +123,8 @@ if ($act === 'planet_save') {
     if ($id) {
         $w = row($pdo, 'worlds', $id);
         must_own($w, 'owner');
-        $pdo->prepare('UPDATE worlds SET name = ?, surface = ?, hue = ?, ring = ?, size = ?, descr = ?, updated_at = ? WHERE id = ?')
-            ->execute([$name, $surface, $hue, $ring, $size, $descr, $now, $id]);
+        $pdo->prepare('UPDATE worlds SET name = ?, surface = ?, hue = ?, ring = ?, size = ?, style = ?, descr = ?, updated_at = ? WHERE id = ?')
+            ->execute([$name, $surface, $hue, $ring, $size, $style, $descr, $now, $id]);
         if ($w['name'] !== $name) {             // planetin tapşırıq və planları yeni ada keçir
             $pdo->prepare('UPDATE tasks SET project = ? WHERE project = ?')->execute([$name, $w['name']]);
             $pdo->prepare('UPDATE plans SET project = ? WHERE project = ?')->execute([$name, $w['name']]);
@@ -116,8 +138,8 @@ if ($act === 'planet_save') {
         json_out(['error' => 'Ən çox 6 öz planetin ola bilər'], 400);
     }
     rate_limit($pdo, 'worlds', 'owner', 10);
-    $pdo->prepare('INSERT INTO worlds (name, owner, surface, hue, ring, size, descr, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
-        ->execute([$name, $me['name'], $surface, $hue, $ring, $size, $descr, $now, $now]);
+    $pdo->prepare('INSERT INTO worlds (name, owner, surface, hue, ring, size, style, descr, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$name, $me['name'], $surface, $hue, $ring, $size, $style, $descr, $now, $now]);
     json_out(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
 if ($act === 'planet_delete') {

@@ -6,7 +6,7 @@ $me = session_user();
 if ($me === null) {
     json_out(['error' => 'giriş lazımdır'], 401);
 }
-deny_student($me);
+// Studentlər də yaza bilir: bir-birinə, bütün studentlərə ('*') və özlərinə yazmış istənilən nəfərə cavab
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'fetch') {
     json_out(['error' => 'yanlış sorğu'], 400);
 }
@@ -33,10 +33,18 @@ if ($to !== '*') {
     if ($to === $me['name']) {
         json_out(['error' => 'Özünə mesaj göndərə bilməzsən'], 400);
     }
-    $q = $pdo->prepare('SELECT name FROM users WHERE name = ?');
+    $q = $pdo->prepare('SELECT name, role FROM users WHERE name = ?');
     $q->execute([$to]);
-    if ($q->fetchColumn() === false) {
+    $tu = $q->fetch();
+    if ($tu === false) {
         json_out(['error' => 'Belə istifadəçi yoxdur'], 404);
+    }
+    if (is_student($me) && $tu['role'] !== 'student') {    // komanda üzvünə yalnız o, özü yazıbsa cavab vermək olar (adları studentə açılmır)
+        $w = $pdo->prepare('SELECT 1 FROM messages WHERE from_user = ? AND to_user = ? AND created_at > ?');
+        $w->execute([$to, $me['name'], $now - 7 * 86400]);
+        if (!$w->fetchColumn()) {
+            json_out(['error' => 'Bu istifadəçiyə yaza bilməzsən'], 403);
+        }
     }
 }
 $rl = $pdo->prepare('SELECT COUNT(*) FROM messages WHERE from_user = ? AND created_at > ?');

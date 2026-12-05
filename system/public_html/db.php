@@ -8,7 +8,7 @@ date_default_timezone_set($config['timezone'] ?? 'Asia/Baku');
 
 // Sxem versiyası: cədvəl/sütun/indeks əlavə edəndə artır. Sxem yalnız versiya dəyişəndə qurulur (settings.schema),
 // yoxsa hər sorğuda (feed 3 saniyədən bir, agent poll-u, Jarvis) 40-a yaxın CREATE/ALTER işləyirdi.
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 function db(): PDO
 {
@@ -535,6 +535,7 @@ function db_migrate(PDO $pdo, bool $sqlite, array $config): void
         created_at INT NOT NULL
     )");
     foreach ([
+        "ALTER TABLE worlds ADD COLUMN style TEXT NOT NULL DEFAULT ''",                // JSON: planetin əlavə görünüş seçimləri (world.php world_style)
         "ALTER TABLE commands ADD COLUMN model VARCHAR(40) NOT NULL DEFAULT ''",      // '' = agentin default-u; opus | sonnet | haiku
         "ALTER TABLE commands ADD COLUMN mode VARCHAR(16) NOT NULL DEFAULT ''",       // '' | plan (yalnız plan, kod dəyişmə)
         "ALTER TABLE commands ADD COLUMN said_at BIGINT NOT NULL DEFAULT 0",          // ms: istifadəçi əmri dediyi an (gecikmə ölçüsü)
